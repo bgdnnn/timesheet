@@ -55,6 +55,13 @@ export function getSessionExpiry() {
  * Returns null if no expiry timestamp is known.
  */
 export function isSessionExpired() {
+  // If user is currently offline or in offline access mode, do not invalidate session locally
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return false;
+  }
+  if (typeof sessionStorage !== "undefined" && sessionStorage.getItem("ts_offline_mode") === "true") {
+    return false;
+  }
   const expiry = getSessionExpiry();
   if (expiry === null) return null;
   return Date.now() >= expiry;
@@ -86,10 +93,12 @@ export function setStoredSession(user) {
 }
 
 /**
- * Get cached user data if session is not expired
+ * Get cached user data if session is not expired or if offline
  */
-export function getCachedUser() {
-  if (isSessionExpired()) return null;
+export function getCachedUser(allowExpired = false) {
+  const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
+  const isOfflineMode = typeof sessionStorage !== "undefined" && sessionStorage.getItem("ts_offline_mode") === "true";
+  if (!allowExpired && !isOffline && !isOfflineMode && isSessionExpired()) return null;
   try {
     const raw = localStorage.getItem(USER_CACHE_KEY);
     return raw ? JSON.parse(raw) : null;

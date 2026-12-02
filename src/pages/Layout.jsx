@@ -6,6 +6,7 @@ import {
   Briefcase,
   Calendar,
   LogOut,
+  LogIn,
   User,
   Clock,
   Menu,
@@ -19,6 +20,7 @@ import {
   HardHat,
   ReceiptText,
   Wallet,
+  WifiOff,
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { AnimatePresence, motion } from "framer-motion";
@@ -42,6 +44,19 @@ export default function Layout() {
   const { user, checkSession: fetchUser, logout: handleLogout } = useAuth();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = React.useState(false);
+  const [isOnline, setIsOnline] = React.useState(typeof navigator !== "undefined" ? navigator.onLine : true);
+  const isOfflineMode = typeof sessionStorage !== "undefined" && sessionStorage.getItem("ts_offline_mode") === "true";
+
+  React.useEffect(() => {
+    const handleOnline = () => setIsOnline(true);
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const isActive = (urlKey) => {
     const path = createPageUrl(urlKey);
@@ -64,6 +79,16 @@ export default function Layout() {
             </div>
           </div>
         </div>
+
+        {(!isOnline || isOfflineMode) && (
+          <div className="mx-4 mb-2 px-3 py-2 rounded-xl bg-amber-500/15 border border-amber-500/25 flex items-center gap-2 text-amber-300 text-xs font-semibold">
+            <WifiOff className="h-4 w-4 shrink-0 text-amber-400" />
+            <div className="overflow-hidden">
+              <p className="leading-tight">Offline Mode</p>
+              <p className="text-[10px] text-amber-300/70 font-normal">Construction Details ready</p>
+            </div>
+          </div>
+        )}
 
         <nav className="flex-1 px-4 space-y-1.5 overflow-y-auto">
           {navigationItems.map((item) => {
@@ -114,24 +139,36 @@ export default function Layout() {
         </nav>
 
         <div className="wf-sidebar-footer p-4 space-y-2">
-          <button
-            onClick={() => setIsProfileModalOpen(true)}
-            className="wf-action w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-gray-300 hover:bg-white/10 transition-all duration-200 text-left"
-          >
-            <User className="h-5 w-5 flex-shrink-0" />
-            <div className="flex flex-col overflow-hidden">
-              <span className="text-sm font-bold truncate">Profile</span>
-              <span className="text-[10px] text-gray-500 truncate">{user?.email}</span>
-            </div>
-          </button>
+          {user ? (
+            <>
+              <button
+                onClick={() => setIsProfileModalOpen(true)}
+                className="wf-action w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-gray-300 hover:bg-white/10 transition-all duration-200 text-left"
+              >
+                <User className="h-5 w-5 flex-shrink-0" />
+                <div className="flex flex-col overflow-hidden">
+                  <span className="text-sm font-bold truncate">Profile</span>
+                  <span className="text-[10px] text-gray-500 truncate">{user?.email}</span>
+                </div>
+              </button>
 
-          <button
-            onClick={handleLogout}
-            className="wf-action w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-rose-400 hover:bg-rose-500/10 transition-all duration-200 group"
-          >
-            <LogOut className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
-            <span className="text-sm font-bold">Sign Out</span>
-          </button>
+              <button
+                onClick={handleLogout}
+                className="wf-action w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-rose-400 hover:bg-rose-500/10 transition-all duration-200 group"
+              >
+                <LogOut className="h-5 w-5 group-hover:translate-x-1 transition-transform" />
+                <span className="text-sm font-bold">Sign Out</span>
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              className="wf-action w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-teal-300 bg-teal-500/15 border border-teal-500/30 hover:bg-teal-500/25 transition-all text-left font-bold"
+            >
+              <LogIn className="h-5 w-5 flex-shrink-0" />
+              <span>Log In</span>
+            </Link>
+          )}
         </div>
       </aside>
 
@@ -223,24 +260,37 @@ export default function Layout() {
                 </nav>
 
                 <div className="mt-auto space-y-2 pt-6 border-t border-white/10">
-                  <button
-                    onClick={() => {
-                      setIsProfileModalOpen(true);
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl text-gray-300 active:bg-white/5"
-                  >
-                    <User className="h-5 w-5" />
-                    <span className="font-bold text-sm">Profile Settings</span>
-                  </button>
+                  {user ? (
+                    <>
+                      <button
+                        onClick={() => {
+                          setIsProfileModalOpen(true);
+                          setIsMobileMenuOpen(false);
+                        }}
+                        className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl text-gray-300 active:bg-white/5"
+                      >
+                        <User className="h-5 w-5" />
+                        <span className="font-bold text-sm">Profile Settings</span>
+                      </button>
 
-                  <button
-                    onClick={handleLogout}
-                    className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl text-rose-400 active:bg-rose-500/5"
-                  >
-                    <LogOut className="h-5 w-5" />
-                    <span className="font-bold text-sm">Sign Out</span>
-                  </button>
+                      <button
+                        onClick={handleLogout}
+                        className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl text-rose-400 active:bg-rose-500/5"
+                      >
+                        <LogOut className="h-5 w-5" />
+                        <span className="font-bold text-sm">Sign Out</span>
+                      </button>
+                    </>
+                  ) : (
+                    <Link
+                      to="/login"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="w-full flex items-center space-x-3 px-4 py-2.5 rounded-xl text-teal-300 bg-teal-500/15 border border-teal-500/30 font-bold"
+                    >
+                      <LogIn className="h-5 w-5" />
+                      <span>Log In</span>
+                    </Link>
+                  )}
                 </div>
               </div>
             </motion.div>

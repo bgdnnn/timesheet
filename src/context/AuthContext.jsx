@@ -47,7 +47,7 @@ export function AuthProvider({ children }) {
     }
     
     // Save where user was so they can return after re-authenticating
-    if (location.pathname && !location.pathname.startsWith("/login")) {
+    if (location.pathname && !location.pathname.startsWith("/login") && !location.pathname.startsWith("/construction-details")) {
       saveReturnTo(location.pathname + location.search);
     }
 
@@ -57,7 +57,8 @@ export function AuthProvider({ children }) {
     setSessionExpired(true);
     setIsChecking(false);
 
-    if (!location.pathname.startsWith("/login")) {
+    // Never kick user to login if they are viewing construction details!
+    if (!location.pathname.startsWith("/login") && !location.pathname.startsWith("/construction-details")) {
       navigate("/login", { replace: true });
     }
   }, [location.pathname, location.search, navigate]);
@@ -119,6 +120,14 @@ export function AuthProvider({ children }) {
       console.warn("[Auth] Session verification check failed:", err);
       if (err.status === 401 || String(err.message).includes("401")) {
         handleSessionExpired();
+      } else {
+        // Network error (offline or server unreachable) - do NOT clear session or redirect to login!
+        const cached = getCachedUser(true);
+        if (cached) {
+          setUser(cached);
+          setIsAuthenticated(true);
+          setSessionExpired(false);
+        }
       }
       return null;
     } finally {

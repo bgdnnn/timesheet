@@ -39,15 +39,18 @@ async function fetchJson(path, { method = "GET", headers = {}, body, signal } = 
 
     if (!resp.ok) {
       if (resp.status === 401) {
-        console.warn("Unauthorized: Session likely expired. Redirecting to login.");
-        saveReturnTo(window.location.pathname + window.location.search);
-        clearStoredSession();
-        window.dispatchEvent(new CustomEvent("timesheet:session-expired", { detail: { path: window.location.pathname } }));
-        if (!window.location.pathname.startsWith("/login")) {
-          if (authNavigateHandler) {
-            authNavigateHandler("/login");
-          } else {
-            window.location.replace("/login");
+        console.warn("Unauthorized: Session likely expired.");
+        const currentPath = typeof window !== "undefined" ? window.location.pathname : "";
+        if (!currentPath.startsWith("/construction-details")) {
+          saveReturnTo(currentPath + window.location.search);
+          clearStoredSession();
+          window.dispatchEvent(new CustomEvent("timesheet:session-expired", { detail: { path: currentPath } }));
+          if (!currentPath.startsWith("/login")) {
+            if (authNavigateHandler) {
+              authNavigateHandler("/login");
+            } else {
+              window.location.replace("/login");
+            }
           }
         }
       }
@@ -192,13 +195,38 @@ export const client = {
         const qs = params.toString() ? `?${params.toString()}` : "";
         return fetchJson(`/construction-details${qs}`);
       },
-      async upload({ file, name, manufacturer, details }) {
+      async upload({ file, name, manufacturer, details, project_id, folder_path }) {
         const fd = new FormData();
         fd.append("file", file);
         fd.append("name", name);
         fd.append("manufacturer", manufacturer);
         if (details != null) fd.append("details", details);
+        if (project_id != null && project_id !== "" && project_id !== "none") {
+          fd.append("project_id", String(project_id));
+        }
+        if (folder_path != null && folder_path !== "") {
+          fd.append("folder_path", String(folder_path));
+        }
         return fetchJson("/construction-details/upload", { method: "POST", body: fd });
+      },
+      async batchUpload({ files, folderPaths, defaultManufacturer, projectId, details }) {
+        const fd = new FormData();
+        for (const f of files) {
+          fd.append("files", f);
+        }
+        if (folderPaths) {
+          fd.append("folder_paths_json", JSON.stringify(folderPaths));
+        }
+        if (defaultManufacturer) {
+          fd.append("default_manufacturer", defaultManufacturer);
+        }
+        if (projectId != null && projectId !== "" && projectId !== "none") {
+          fd.append("project_id", String(projectId));
+        }
+        if (details) {
+          fd.append("details", details);
+        }
+        return fetchJson("/construction-details/batch-upload", { method: "POST", body: fd });
       },
       async update(id, data) {
         return fetchJson(`/construction-details/${encodeURIComponent(id)}`, { method: "PATCH", body: data });
@@ -208,6 +236,19 @@ export const client = {
       },
       async getManufacturers() {
         return fetchJson("/construction-details/manufacturers");
+      },
+      async getFolders(projectId) {
+        const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
+        return fetchJson(`/construction-details/folders${qs}`);
+      },
+      async getProjectShares(projectId) {
+        return fetchJson(`/construction-details/shares/project/${encodeURIComponent(projectId)}`);
+      },
+      async updateProjectShares(projectId, userIds) {
+        return fetchJson(`/construction-details/shares/project/${encodeURIComponent(projectId)}`, {
+          method: "POST",
+          body: { user_ids: userIds },
+        });
       },
       fileUrl(id) {
         return `${BASE}/construction-details/${encodeURIComponent(id)}/view?_t=${Date.now()}`;

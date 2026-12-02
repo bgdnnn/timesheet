@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { Project } from "@/api/entities";
 import { User } from "@/api/entities";
 import { Button } from "@/components/ui/button";
-import { Plus, Edit, Trash2, Archive, RotateCcw } from "lucide-react";
+import { Plus, Edit, Trash2, Archive, RotateCcw, HardHat } from "lucide-react";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "framer-motion";
 import ProjectFormModal from "../components/projects/ProjectFormModal";
@@ -14,6 +15,7 @@ const GlassCard = ({ children, className = "" }) => (
 );
 
 export default function ProjectsPage() {
+    const navigate = useNavigate();
     const [user, setUser] = useState(null);
     const [projects, setProjects] = useState([]);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -176,7 +178,18 @@ export default function ProjectsPage() {
                                 </div>
                             </div>
 
-                            <div className="flex justify-end gap-2 mt-4 md:mt-6">
+                            <div className="flex items-center justify-between gap-2 mt-4 md:mt-6">
+                                <Button 
+                                    onClick={() => navigate(`/construction-details?project=${project.id}`)} 
+                                    variant="ghost" 
+                                    size="sm" 
+                                    className="hover:bg-sky-500/20 text-sky-400 hover:text-sky-300 rounded-xl px-2.5 py-1 text-xs font-semibold flex items-center gap-1.5 border border-sky-500/30"
+                                    title="View Construction Details"
+                                >
+                                    <HardHat className="h-3.5 w-3.5" />
+                                    <span>Details</span>
+                                </Button>
+                                <div className="flex items-center gap-1">
                                 {view === "active" ? (
                                     <>
                                         <Button 
@@ -214,6 +227,7 @@ export default function ProjectsPage() {
                                         <RotateCcw className="h-3 w-3 md:h-4 md:w-4"/>
                                     </Button>
                                 )}
+                                </div>
                             </div>
                         </GlassCard>
                     </motion.div>

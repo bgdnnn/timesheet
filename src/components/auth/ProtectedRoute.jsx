@@ -9,6 +9,12 @@ export default function ProtectedRoute({ children }) {
   const { isAuthenticated, isChecking } = useAuth();
   const location = useLocation();
 
+  // Construction Details is ALWAYS accessible — online, offline, logged in, or logged out
+  // Allows on-site workers to view saved drawings without authentication barriers
+  if (location.pathname.startsWith("/construction-details")) {
+    return children;
+  }
+
   // Instant synchronous check: If session token is expired, do NOT render the protected content
   if (isSessionExpired() === true) {
     return <Navigate to="/login" state={{ from: location }} replace />;
