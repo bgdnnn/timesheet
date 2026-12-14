@@ -12,10 +12,17 @@ import { TimeEntry } from "@/api/entities";
 import { format } from "date-fns";
 
 // Saturday/Sunday entries default to a 12 h shift; weekdays use the project's default hours.
+// The "N/A" and "Home" projects (day not worked) always use their own default (0 h), weekends included.
+// Names are compared without emoji/symbols, so "Home 😭" counts as "home".
 const WEEKEND_DEFAULT_HOURS = 12;
+const NO_WORK_PROJECTS = ["n/a", "home"];
 const isWeekend = (d) => d instanceof Date && (d.getDay() === 0 || d.getDay() === 6);
+const isNoWorkProject = (project) =>
+  NO_WORK_PROJECTS.includes((project?.name || "").toLowerCase().replace(/[^a-z0-9/]/g, ""));
 const defaultHoursFor = (project, d) =>
-  isWeekend(d) ? WEEKEND_DEFAULT_HOURS : (project?.default_hours_worked || 0);
+  isWeekend(d) && !isNoWorkProject(project)
+    ? WEEKEND_DEFAULT_HOURS
+    : (project?.default_hours_worked || 0);
 
 const ModalOverlay = ({ children, onClose }) => (
   <motion.div
