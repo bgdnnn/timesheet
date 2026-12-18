@@ -235,6 +235,11 @@ function FolderMenu({ folder, isOpen, onToggle, onClose, canManage, onUploadHere
 }
 
 // Native <select> listing existing folders (e.g. "Parliament details › Fs")
+// v2 (2026-12-17): everyone starts again on the Folders view once; the old key kept people
+// stuck on a flat view (Grid/Maker/...) picked by mistake from unlabeled icons.
+const VIEW_MODE_KEY = "timesheet_cd_view_mode_v2";
+const VIEW_MODES = ["by_folder", "by_project", "grouped", "grid", "list"];
+
 function FolderDestinationSelect({ id, value, onChange, options, disabled, topLabel = "Top level (no folder)" }) {
   const opts = value && !options.includes(value) ? [value, ...options] : options;
   return (
@@ -275,8 +280,8 @@ export default function ConstructionDetails() {
   // Helper to read initial view mode (defaults to 'by_folder' as requested)
   const getSavedViewMode = () => {
     try {
-      const saved = localStorage.getItem("timesheet_cd_view_mode");
-      if (saved) return saved;
+      const saved = localStorage.getItem(VIEW_MODE_KEY);
+      if (VIEW_MODES.includes(saved)) return saved;
     } catch (_) {}
     return "by_folder";
   };
@@ -454,7 +459,7 @@ export default function ConstructionDetails() {
   const handleSetViewMode = (mode) => {
     setViewMode(mode);
     try {
-      localStorage.setItem("timesheet_cd_view_mode", mode);
+      localStorage.setItem(VIEW_MODE_KEY, mode);
     } catch (_) {}
   };
 
@@ -2239,7 +2244,7 @@ export default function ConstructionDetails() {
               <select
                 value={selectedProject}
                 onChange={(e) => handleSelectProjectFilter(e.target.value)}
-                className="bg-transparent border-0 text-white font-medium text-xs focus:ring-0 cursor-pointer outline-none max-w-[150px] sm:max-w-[180px] truncate"
+                className="appearance-none bg-transparent border-0 text-white font-medium text-xs focus:ring-0 cursor-pointer outline-none max-w-[150px] sm:max-w-[180px] truncate"
               >
                 <option value="all" className="bg-slate-900 text-white">All Projects ({details.length})</option>
                 <option value="none" className="bg-slate-900 text-white">General / Unassigned ({details.filter(d => !d.project_id).length})</option>
@@ -2252,6 +2257,7 @@ export default function ConstructionDetails() {
                   );
                 })}
               </select>
+              <ChevronDown className="h-3 w-3 -ml-1 flex-shrink-0 text-gray-400 pointer-events-none" />
             </div>
 
             {/* Folder Dropdown Selector */}
@@ -2262,7 +2268,7 @@ export default function ConstructionDetails() {
                 <select
                   value={selectedFolder}
                   onChange={(e) => setSelectedFolder(e.target.value)}
-                  className="bg-transparent border-0 text-white font-medium text-xs focus:ring-0 cursor-pointer outline-none max-w-[130px] sm:max-w-[160px] truncate"
+                  className="appearance-none bg-transparent border-0 text-white font-medium text-xs focus:ring-0 cursor-pointer outline-none max-w-[130px] sm:max-w-[160px] truncate"
                 >
                   <option value="all" className="bg-slate-900 text-white">All Folders</option>
                   <option value="none" className="bg-slate-900 text-white">Root / Unfiled</option>
@@ -2275,6 +2281,7 @@ export default function ConstructionDetails() {
                     );
                   })}
                 </select>
+                <ChevronDown className="h-3 w-3 -ml-1 flex-shrink-0 text-gray-400 pointer-events-none" />
               </div>
             )}
 
@@ -2285,7 +2292,7 @@ export default function ConstructionDetails() {
               <select
                 value={sortField}
                 onChange={(e) => setSortField(e.target.value)}
-                className="bg-transparent border-0 text-white font-medium text-xs focus:ring-0 cursor-pointer outline-none"
+                className="appearance-none bg-transparent border-0 text-white font-medium text-xs focus:ring-0 cursor-pointer outline-none"
               >
                 <option value="manufacturer_then_details" className="bg-slate-900 text-white">
                   Manufacturer → Details
@@ -2306,6 +2313,7 @@ export default function ConstructionDetails() {
                   Date Added (Oldest)
                 </option>
               </select>
+              <ChevronDown className="h-3 w-3 -ml-1 flex-shrink-0 text-gray-400 pointer-events-none" />
             </div>
 
             {/* Type Filter */}
@@ -2339,7 +2347,7 @@ export default function ConstructionDetails() {
             </div>
 
             {/* View Mode Switcher */}
-            <div className="flex items-center gap-1 bg-white/5 border border-white/10 rounded-xl p-1 text-xs">
+            <div className="flex flex-wrap items-center gap-1 max-w-full bg-white/5 border border-white/10 rounded-xl p-1 text-xs">
               <button
                 onClick={() => handleSetViewMode("by_folder")}
                 title="Group by Folder Structure"
@@ -2348,7 +2356,7 @@ export default function ConstructionDetails() {
                 }`}
               >
                 <FolderTree className="h-4 w-4" />
-                <span className="text-[10px] hidden md:inline font-bold">Folders</span>
+                <span className="text-[10px] font-bold">Folders</span>
               </button>
               <button
                 onClick={() => handleSetViewMode("by_project")}
@@ -2358,7 +2366,7 @@ export default function ConstructionDetails() {
                 }`}
               >
                 <FolderKanban className="h-4 w-4" />
-                <span className="text-[10px] hidden md:inline font-bold">Project</span>
+                <span className="text-[10px] font-bold">Project</span>
               </button>
               <button
                 onClick={() => handleSetViewMode("grouped")}
@@ -2368,25 +2376,27 @@ export default function ConstructionDetails() {
                 }`}
               >
                 <Building2 className="h-4 w-4" />
-                <span className="text-[10px] hidden md:inline font-bold">Maker</span>
+                <span className="text-[10px] font-bold">Maker</span>
               </button>
               <button
                 onClick={() => handleSetViewMode("grid")}
                 title="Cards Grid"
-                className={`p-1.5 rounded-lg transition-colors ${
+                className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 ${
                   viewMode === "grid" ? "bg-white/20 text-sky-400" : "text-gray-400 hover:text-white"
                 }`}
               >
                 <LayoutGrid className="h-4 w-4" />
+                <span className="text-[10px] font-bold">Grid</span>
               </button>
               <button
                 onClick={() => handleSetViewMode("list")}
                 title="Table List"
-                className={`p-1.5 rounded-lg transition-colors ${
+                className={`p-1.5 rounded-lg transition-colors flex items-center gap-1 ${
                   viewMode === "list" ? "bg-white/20 text-sky-400" : "text-gray-400 hover:text-white"
                 }`}
               >
                 <List className="h-4 w-4" />
+                <span className="text-[10px] font-bold">List</span>
               </button>
             </div>
           </div>
@@ -4022,13 +4032,13 @@ function DetailCard({ item, getFileBadge, isOffline, onToggleOffline, onAction, 
       <GlassCard className="group border-white/10 hover:border-sky-400/30 transition-all duration-300 h-full flex flex-col justify-between">
         <div>
           {/* Card Header: Icon & Action Buttons */}
-          <div className="flex justify-between items-start mb-3">
-            <div className="flex flex-col gap-1.5">
-              <div className="flex items-center gap-2">
+          <div className="flex flex-wrap justify-between items-start gap-2 mb-3">
+            <div className="flex flex-col gap-1.5 min-w-0 max-w-full">
+              <div className="flex items-center gap-2 min-w-0">
                 <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 group-hover:bg-sky-500/10 text-sky-400 transition-all">
                   <Icon className="h-5 w-5" />
                 </div>
-                <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/30 text-xs px-2.5 py-0.5 font-bold">
+                <Badge className="bg-sky-500/20 text-sky-300 border-sky-500/30 text-xs px-2.5 py-0.5 font-bold min-w-0 truncate">
                   {item.manufacturer}
                 </Badge>
               </div>
@@ -4065,7 +4075,7 @@ function DetailCard({ item, getFileBadge, isOffline, onToggleOffline, onAction, 
               </div>
             </div>
 
-            <div className="flex gap-1 items-center">
+            <div className="flex gap-1 items-center flex-shrink-0 ml-auto">
               {/* Offline availability toggle */}
               <Button
                 variant="ghost"

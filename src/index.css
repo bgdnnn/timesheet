@@ -46,3 +46,13 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+/* iPhone/iPad (Safari and every other iOS browser): fields under 16px make iOS zoom in on tap
+   and stay zoomed, so the page then scrolls sideways. Keep text fields and dropdowns at 16px there. */
+@supports (-webkit-touch-callout: none) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
