@@ -77,6 +77,9 @@ export default function DrawingViewerModal({
   const detailTaskRef = useRef(null);
   const detailTimerRef = useRef(null);
   const detailGenRef = useRef(0);
+  // What the detail canvas currently shows: zoom/pan it was rendered at and the screen
+  // centre in its own coordinates, so it can follow fingers until the next re-render.
+  const detailStateRef = useRef(null); // { s, pan: {x, y}, ox, oy }
   const pageInfoRef = useRef(null); // { page, rotation, fitScale, cssW, cssH, baseDensity }
   const scheduleDetailRef = useRef(null);
 
@@ -139,6 +142,18 @@ export default function DrawingViewerModal({
         ? "transform 0.25s cubic-bezier(0.2, 0, 0, 1)"
         : "none";
       transformRef.current.style.transform = `translate3d(${p.x}px, ${p.y}px, 0px) scale(${s})`;
+    }
+    // The sharp detail canvas lives outside the zoomed layer (screen pixels): move it with
+    // the drawing until it is re-rendered for the new zoom/pan.
+    const dc = detailCanvasRef.current;
+    const st = detailStateRef.current;
+    if (dc && st && dc.style.display !== "none") {
+      const r = s / st.s;
+      const tx = p.x - r * st.pan.x;
+      const ty = p.y - r * st.pan.y;
+      dc.style.transition = animate ? "transform 0.25s cubic-bezier(0.2, 0, 0, 1)" : "none";
+      dc.style.transformOrigin = `${st.ox}px ${st.oy}px`;
+      dc.style.transform = `translate(${tx}px, ${ty}px) scale(${r})`;
     }
   }, []);
 
@@ -358,6 +373,7 @@ export default function DrawingViewerModal({
       detailTaskRef.current = null;
     }
     if (detailCanvasRef.current) detailCanvasRef.current.style.display = "none";
+    detailStateRef.current = null;
   }, []);
 
   const renderDetail = useCallback(async () => {
@@ -369,28 +385,35 @@ export default function DrawingViewerModal({
     if (gs.isPinching || gs.isPanning) return; // re-scheduled when the gesture ends
 
     const s = gs.scale;
+    const pan = { x: gs.pan.x, y: gs.pan.y };
     const dpr = Math.min(window.devicePixelRatio || 2, 3);
-    if (s * dpr <= info.baseDensity * 1.05) {
-      hideDetail(); // the base bitmap is already sharp enough at this zoom
+    // At fit the base canvas is drawn 1:1 (or denser) and is sharp. Once zoomed, render the
+    // visible part at the screen's real resolution OUTSIDE the CSS-scaled layer: iOS Safari
+    // rasterises a scaled (will-change: transform) layer once and stretches it, so anything
+    // inside it goes blurry when zoomed, however many pixels the canvas has.
+    if (s <= 1.01) {
+      hideDetail();
       return;
     }
 
-    // Visible area in sheet CSS coordinates (plus a margin so small pans stay sharp)
+    // Sheet position on screen, in container coordinates
     const rect = container.getBoundingClientRect();
-    const sheetLeft = rect.left + rect.width / 2 + gs.pan.x - (s * info.cssW) / 2;
-    const sheetTop = rect.top + rect.height / 2 + gs.pan.y - (s * info.cssH) / 2;
-    const mx = (rect.width * 0.2) / s;
-    const my = (rect.height * 0.2) / s;
-    const x0 = Math.max(0, (rect.left - sheetLeft) / s - mx);
-    const y0 = Math.max(0, (rect.top - sheetTop) / s - my);
-    const x1 = Math.min(info.cssW, (rect.right - sheetLeft) / s + mx);
-    const y1 = Math.min(info.cssH, (rect.bottom - sheetTop) / s + my);
+    const W = rect.width;
+    const H = rect.height;
+    const sheetX = W / 2 + pan.x - (s * info.cssW) / 2;
+    const sheetY = H / 2 + pan.y - (s * info.cssH) / 2;
+    // Visible part of the sheet (no white outside the drawing), snapped to device pixels
+    const snap = (v) => Math.round(v * dpr) / dpr;
+    const x0 = snap(Math.max(0, sheetX));
+    const y0 = snap(Math.max(0, sheetY));
+    const x1 = snap(Math.min(W, sheetX + s * info.cssW));
+    const y1 = snap(Math.min(H, sheetY + s * info.cssH));
     const rw = x1 - x0;
     const rh = y1 - y0;
     if (rw <= 1 || rh <= 1) return hideDetail();
 
-    // Device pixels per sheet CSS px, limited by the pixel budget
-    let k = s * dpr;
+    // Device pixels per screen CSS px (a phone screen at 3x is ~3 MP, within budget)
+    let k = dpr;
     if (rw * rh * k * k > DETAIL_MAX_PIXELS) k = Math.sqrt(DETAIL_MAX_PIXELS / (rw * rh));
 
     const gen = ++detailGenRef.current;
@@ -399,17 +422,18 @@ export default function DrawingViewerModal({
     }
 
     const off = document.createElement("canvas");
-    off.width = Math.max(1, Math.ceil(rw * k));
-    off.height = Math.max(1, Math.ceil(rh * k));
+    off.width = Math.max(1, Math.round(rw * k));
+    off.height = Math.max(1, Math.round(rh * k));
     const octx = off.getContext("2d", { alpha: false });
+    if (!octx) return; // canvas memory exhausted (iOS): keep the base view
     octx.fillStyle = "#ffffff";
     octx.fillRect(0, 0, off.width, off.height);
 
     const viewport = info.page.getViewport({
-      scale: info.fitScale * k,
+      scale: info.fitScale * s * k,
       rotation: info.rotation,
-      offsetX: -x0 * k,
-      offsetY: -y0 * k,
+      offsetX: (sheetX - x0) * k,
+      offsetY: (sheetY - y0) * k,
     });
 
     try {
@@ -418,19 +442,34 @@ export default function DrawingViewerModal({
       await task.promise;
     } catch (err) {
       if (err?.name !== "RenderingCancelledException") console.debug("Detail render failed:", err);
+      off.width = off.height = 0;
       return;
     }
-    if (gen !== detailGenRef.current || pageInfoRef.current !== info) return; // superseded
+    const now = gestureStateRef.current;
+    if (
+      gen !== detailGenRef.current ||
+      pageInfoRef.current !== info ||
+      now.scale !== s || now.pan.x !== pan.x || now.pan.y !== pan.y ||
+      now.isPinching || now.isPanning
+    ) {
+      off.width = off.height = 0;
+      return; // superseded: the view moved while rendering (a new render is scheduled)
+    }
 
     // Swap in the finished bitmap in one go (no blank flash while rendering)
     dc.width = off.width;
     dc.height = off.height;
-    dc.getContext("2d", { alpha: false }).drawImage(off, 0, 0);
+    const dctx = dc.getContext("2d", { alpha: false });
+    if (!dctx) return;
+    dctx.drawImage(off, 0, 0);
+    dc.style.transition = "none";
+    dc.style.transform = "none";
     dc.style.left = x0 + "px";
     dc.style.top = y0 + "px";
     dc.style.width = rw + "px";
     dc.style.height = rh + "px";
     dc.style.display = "block";
+    detailStateRef.current = { s, pan, ox: W / 2 - x0, oy: H / 2 - y0 };
     off.width = off.height = 0; // free memory
   }, [hideDetail]);
 
@@ -1009,12 +1048,6 @@ export default function DrawingViewerModal({
           {isPdf ? (
             <div className="relative shadow-2xl bg-white">
               <canvas ref={canvasRef} className="bg-white max-w-none block" />
-              {/* Sharp re-render of the visible area at the current zoom */}
-              <canvas
-                ref={detailCanvasRef}
-                className="absolute max-w-none pointer-events-none"
-                style={{ display: "none", left: 0, top: 0 }}
-              />
             </div>
           ) : imageUrl ? (
             <img
@@ -1028,6 +1061,16 @@ export default function DrawingViewerModal({
             />
           ) : null}
         </div>
+
+        {/* Sharp re-render of the visible area at the current zoom, in screen pixels
+            (outside the CSS-scaled layer so iOS Safari can't stretch it blurry) */}
+        {isPdf && (
+          <canvas
+            ref={detailCanvasRef}
+            className="absolute max-w-none pointer-events-none"
+            style={{ display: "none", left: 0, top: 0 }}
+          />
+        )}
       </div>
 
       {/* Mobile Bottom Quick-Zoom & Gesture Controls Bar */}
